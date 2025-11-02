@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Quiz - Quiz Platform</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <nav>
+      <a href="student-dashboard.html" class="logo">Quiz Platform</a>
+      <ul class="nav-links">
+        <li><a href="student-dashboard.html">Dashboard</a></li>
+        <li><span id="user-name"></span></li>
+      </ul>
+    </nav>
+  </header>
+
+  <div class="container">
+    <div id="loading" class="loading">
+      <div class="spinner"></div>
+      <p>Loading quiz...</p>
+    </div>
+
+    <div id="quiz-container" style="display: none;">
+      <!-- Quiz Header -->
+      <div class="quiz-header">
+        <div>
+          <h1 id="quiz-title"></h1>
+          <p id="quiz-description" style="color: var(--text-light); margin-top: 0.5rem;"></p>
+        </div>
+        <div id="timer-container">
+          <div id="timer" class="timer">--:--</div>
+          <small style="color: var(--text-light);">Time Remaining</small>
+        </div>
+      </div>
+
+      <!-- Question Navigation -->
+      <div style="background-color: var(--card-bg); padding: 1rem; border-radius: 8px; margin-bottom: 1rem;">
+        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;" id="question-nav">
+          <!-- Question numbers will be inserted here -->
+        </div>
+      </div>
+
+      <!-- Current Question -->
+      <div class="question-container">
+        <div class="question-number">Question <span id="current-question-num">1</span> of <span id="total-questions">1</span></div>
+        <div class="question-text" id="question-text"></div>
+        
+        <div id="question-options">
+          <!-- Options will be inserted here based on question type -->
+        </div>
+      </div>
+
+      <!-- Navigation Buttons -->
+      <div class="quiz-navigation">
+        <button id="prev-btn" class="btn btn-secondary">Previous</button>
+        <div>
+          <span id="autosave-status" style="color: var(--text-light); font-size: 0.875rem;">Saved</span>
+        </div>
+        <div>
+          <button id="next-btn" class="btn btn-primary">Next</button>
+          <button id="submit-btn" class="btn btn-success" style="display: none; margin-left: 0.5rem;">Submit Quiz</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="config.js"></script>
+  <script>
+    let currentUser = null;
+    let attempt = null;
+    let quiz = null;
+    let questions = [];
+    let currentQuestionIndex = 0;
+    let answers = {};
+    let autosaveInterval = null;
+    let timerInterval = null;
+    let timeRemaining = null;
+
+    // Get quiz ID from URL
+    const urlParams = new URLSearchParams(window.location.search);
+    const quizId = urlParams.get('quizId');
+    const attemptId = urlParams.get('attemptId'); // For resuming
+
+    // Check authentication and load quiz
+    window.addEventListener('DOMContentLoaded', async () => {
+      try {
+        currentUser = await checkAuth('student');
+        if (!currentUser) {
+          return;
+        }
+
+        document.getElementById('user-name').textContent = currentUser.name;
+
+        if (attemptId) {
+          await loadExistingAttempt(attemptId);
+        } else if (quizId) {
+          await startQuiz(quizId);
+        } else {
+          alert('Quiz ID required');
+          window.location.href = 'student-dashboard.html';
+        }
+      } catch (error) {
+        console.error('Quiz player error:', error);
+        redirectToLogin();
+      }
+    });
+
+    // Start new quiz attempt
+    async function startQuiz(quizId) {
+      try {
+        const response = await apiRequest(`/api/v1/quizzes/${quizId}/start`, {
+          method: 'POST'
+        });
+
+        if (!response.ok) {
+          const data = await response.json();
+          alert(data.error || 'Failed to start quiz');
+          window.location.href = 'student-dashboard.html';
+          return;
+        }
+
+        const data = await response.json();
+        attempt = data.attempt;
+        quiz = data.quiz;
+        questions = data.questions || [];
+        timeRemaining = data.timeRemaining;
+
+        // Load existing answers
+        if (attempt.answers) {
+          attempt.answers.forEach(ans => {
+            answers[ans.questionId] = ans.answer;
+          });
+        }
+
+        setupQuiz();
+        startTimer();
+        startAutosave();
+      } catch (error) {
+        console.error('Start quiz error:', error);
+        alert('Failed to start quiz');
+        window.location.href = 'student-dashboard.html';
+      }
+    }
+
+    // Load existing attempt
+    async function loadExistingAttempt(attemptId) {
+      try {
+        const response = await apiRequest(`/api/v1/attempts/${attemptId}`);
+        const data = await response.json();
+
+        if (!response.ok || data.attempt.finishedAt) {
+          // Already finished, redirect to results
+          window.location.href = `quiz-results.html?attemptId=${attemptId}`;
+          return;
+        }
+
+        attempt = data.attempt;
+        quiz = data.attempt.quizId;
+        questions = data.questions || [];
+
+        // Load answers
+        if (attempt.answers) {
+          attempt.answers.forEach(ans => {
+            answers[ans.questionId] = ans.answer;
+          });
+        }
+
+        // Calculate time remaining
+        if (quiz.schedule?.timeLimit) {
+          const elapsed = Math.floor((new Date() - new Date(attempt.startedAt)) / 1000);
+          timeRemaining = Math.max(0, quiz.schedule.timeLimit - elapsed);
+        }
+
+        setupQuiz();
+        startTimer();
+        startAutosave();
+      } catch (error) {
+        console.error('Load attempt error:', error);
+        alert('Failed to load attempt');
+        window.location.href = 'student-dashboard.html';
+      }
+    }
+
+    // Setup quiz UI
+    function setupQuiz() {
+      document.getElementById('loading').style.display = 'none';
+      document.getElementById('quiz-container').style.display = 'block';
+
+      document.getElementById('quiz-title').textContent = quiz.title;
+      document.getElementById('quiz-description').textContent = quiz.description || '';
+      document.getElementById('total-questions').textContent = questions.length;
+
+      // Setup question navigation
+      setupQuestionNavigation();
+
+      // Show first question
+      showQuestion(0);
+    }
+
+    // Setup question navigation buttons
+    function setupQuestionNavigation() {
+      const nav = document.getElementById('question-nav');
+      nav.innerHTML = questions.map((q, index) => {
+        const hasAnswer = answers[q._id] !== undefined;
+        return `
+          <button 
+            class="btn btn-small ${index === currentQuestionIndex ? 'btn-primary' : 'btn-secondary'}"
+            data-index="${index}"
+            style="min-width: 40px; ${hasAnswer ? 'background-color: var(--success-color);' : ''}"
+          >
+            ${index + 1}
+          </button>
+        `;
+      }).join('');
+
+      // Add click handlers
+      nav.querySelectorAll('button').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const index = parseInt(btn.dataset.index);
+          showQuestion(index);
+        });
+      });
+    }
+
+    // Show question at index
+    function showQuestion(index) {
+      if (index < 0 || index >= questions.length) return;
+
+      currentQuestionIndex = index;
+      const question = questions[index];
+
+      document.getElementById('current-question-num').textContent = index + 1;
+
+      // Update navigation buttons
+      document.querySelectorAll('#question-nav button').forEach((btn, i) => {
+        if (i === index) {
+          btn.classList.add('btn-primary');
+          btn.classList.remove('btn-secondary');
+        } else {
+          btn.classList.remove('btn-primary');
+          btn.classList.add('btn-secondary');
+        }
+      });
+
+      // Show question
+      document.getElementById('question-text').textContent = question.text;
+
+      // Render options based on question type
+      const optionsContainer = document.getElementById('question-options');
+      optionsContainer.innerHTML = '';
+
+      if (question.type === 'single' || question.type === 'multi') {
+        // Multiple choice
+        const list = document.createElement('ul');
+        list.className = 'options-list';
+
+        question.options.forEach(option => {
+          const li = document.createElement('li');
+          li.className = 'option-item';
+          
+          const isSelected = question.type === 'single'
+            ? answers[question._id] === option.id
+            : Array.isArray(answers[question._id]) && answers[question._id].includes(option.id);
+
+          if (isSelected) {
+            li.classList.add('selected');
+          }
+
+          li.innerHTML = `
+            <input 
+              type="${question.type === 'single' ? 'radio' : 'checkbox'}" 
+              name="question-${question._id}" 
+              value="${option.id}"
+              ${isSelected ? 'checked' : ''}
+              style="margin-right: 0.5rem;"
+            >
+            ${escapeHtml(option.text)}
+          `;
+
+          li.addEventListener('click', (e) => {
+            if (e.target.tagName !== 'INPUT') {
+              const input = li.querySelector('input');
+              input.checked = !input.checked;
+              handleAnswerChange(question, input);
+            }
+          });
+
+          li.querySelector('input').addEventListener('change', (e) => {
+            handleAnswerChange(question, e.target);
+          });
+
+          list.appendChild(li);
+        });
+
+        optionsContainer.appendChild(list);
+      } else if (question.type === 'short') {
+        // Short answer
+        const textarea = document.createElement('textarea');
+        textarea.className = 'form-input';
+        textarea.rows = 4;
+        textarea.value = answers[question._id] || '';
+        textarea.placeholder = 'Enter your answer...';
+        textarea.addEventListener('input', (e) => {
+          answers[question._id] = e.target.value;
+          triggerAutosave(question._id);
+        });
+        optionsContainer.appendChild(textarea);
+      } else if (question.type === 'numeric') {
+        // Numeric answer
+        const input = document.createElement('input');
+        input.type = 'number';
+        input.className = 'form-input';
+        input.value = answers[question._id] || '';
+        input.placeholder = 'Enter a number...';
+        input.step = 'any';
+        input.addEventListener('input', (e) => {
+          answers[question._id] = parseFloat(e.target.value) || null;
+          triggerAutosave(question._id);
+        });
+        optionsContainer.appendChild(input);
+      }
+
+      // Update prev/next buttons
+      document.getElementById('prev-btn').disabled = index === 0;
+      document.getElementById('next-btn').style.display = index < questions.length - 1 ? 'inline-block' : 'none';
+      document.getElementById('submit-btn').style.display = index === questions.length - 1 ? 'inline-block' : 'none';
+    }
+
+    // Handle answer change
+    function handleAnswerChange(question, input) {
+      if (question.type === 'single') {
+        answers[question._id] = input.value;
+        // Update UI
+        document.querySelectorAll(`input[name="question-${question._id}"]`).forEach(radio => {
+          radio.closest('.option-item').classList.toggle('selected', radio.checked);
+        });
+      } else if (question.type === 'multi') {
+        if (!answers[question._id]) {
+          answers[question._id] = [];
+        }
+        if (input.checked) {
+          if (!answers[question._id].includes(input.value)) {
+            answers[question._id].push(input.value);
+          }
+        } else {
+          answers[question._id] = answers[question._id].filter(v => v !== input.value);
+        }
+        input.closest('.option-item').classList.toggle('selected', input.checked);
+      }
+
+      triggerAutosave(question._id);
+      setupQuestionNavigation(); // Update navigation indicators
+    }
+
+    // Start timer
+    function startTimer() {
+      if (!timeRemaining) {
+        document.getElementById('timer-container').style.display = 'none';
+        return;
+      }
+
+      const timerEl = document.getElementById('timer');
+      
+      timerInterval = setInterval(() => {
+        if (timeRemaining <= 0) {
+          clearInterval(timerInterval);
+          submitQuiz(true); // Auto-submit when time runs out
+          return;
+        }
+
+        const minutes = Math.floor(timeRemaining / 60);
+        const seconds = timeRemaining % 60;
+        timerEl.textContent = `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+
+        // Add warning classes
+        timerEl.classList.remove('warning', 'danger');
+        if (timeRemaining <= 60) {
+          timerEl.classList.add('danger');
+        } else if (timeRemaining <= 300) {
+          timerEl.classList.add('warning');
+        }
+
+        timeRemaining--;
+      }, 1000);
+    }
+
+    // Start autosave
+    function startAutosave() {
+      autosaveInterval = setInterval(() => {
+        // Autosave all answers
+        Object.keys(answers).forEach(questionId => {
+          if (answers[questionId] !== undefined && answers[questionId] !== null) {
+            saveAnswer(questionId, answers[questionId], false);
+          }
+        });
+      }, 10000); // Every 10 seconds
+    }
+
+    // Trigger autosave for specific question
+    function triggerAutosave(questionId) {
+      saveAnswer(questionId, answers[questionId], true);
+    }
+
+    // Save answer to server
+    async function saveAnswer(questionId, answer, immediate) {
+      if (!attempt) return;
+
+      try {
+        const statusEl = document.getElementById('autosave-status');
+        if (immediate) {
+          statusEl.textContent = 'Saving...';
+        }
+
+        await apiRequest(`/api/v1/attempts/${attempt._id}/answer`, {
+          method: 'POST',
+          body: JSON.stringify({ questionId, answer })
+        });
+
+        if (immediate) {
+          statusEl.textContent = 'Saved';
+          setTimeout(() => {
+            statusEl.textContent = '';
+          }, 2000);
+        }
+      } catch (error) {
+        console.error('Save answer error:', error);
+        document.getElementById('autosave-status').textContent = 'Save failed';
+      }
+    }
+
+    // Navigation buttons
+    document.getElementById('prev-btn').addEventListener('click', () => {
+      if (currentQuestionIndex > 0) {
+        showQuestion(currentQuestionIndex - 1);
+      }
+    });
+
+    document.getElementById('next-btn').addEventListener('click', () => {
+      if (currentQuestionIndex < questions.length - 1) {
+        showQuestion(currentQuestionIndex + 1);
+      }
+    });
+
+    // Submit quiz
+    document.getElementById('submit-btn').addEventListener('click', () => {
+      if (confirm('Are you sure you want to submit the quiz? You cannot change your answers after submission.')) {
+        submitQuiz();
+      }
+    });
+
+    // Submit quiz function
+    async function submitQuiz(autoSubmit = false) {
+      // Stop timers
+      if (timerInterval) clearInterval(timerInterval);
+      if (autosaveInterval) clearInterval(autosaveInterval);
+
+      // Disable buttons
+      document.getElementById('submit-btn').disabled = true;
+      document.getElementById('submit-btn').textContent = 'Submitting...';
+
+      try {
+        const response = await apiRequest(`/api/v1/attempts/${attempt._id}/submit`, {
+          method: 'POST'
+        });
+
+        if (response.ok) {
+          window.location.href = `quiz-results.html?attemptId=${attempt._id}`;
+        } else {
+          const data = await response.json();
+          alert(data.error || 'Failed to submit quiz');
+          document.getElementById('submit-btn').disabled = false;
+          document.getElementById('submit-btn').textContent = 'Submit Quiz';
+        }
+      } catch (error) {
+        console.error('Submit error:', error);
+        alert('Failed to submit quiz. Please try again.');
+        document.getElementById('submit-btn').disabled = false;
+        document.getElementById('submit-btn').textContent = 'Submit Quiz';
+      }
+    }
+
+    // Helper: Escape HTML
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    // Cleanup on page unload
+    window.addEventListener('beforeunload', () => {
+      if (autosaveInterval) clearInterval(autosaveInterval);
+      if (timerInterval) clearInterval(timerInterval);
+    });
+  </script>
+</body>
+</html>
+

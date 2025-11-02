@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Quiz Builder - Quiz Platform</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    .builder-container {
+      max-width: 1000px;
+      margin: 0 auto;
+    }
+    .question-card {
+      border: 2px solid var(--border-color);
+      border-radius: 8px;
+      padding: 1.5rem;
+      margin-bottom: 1.5rem;
+      background-color: var(--card-bg);
+      position: relative;
+    }
+    .question-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1rem;
+    }
+    .question-number {
+      font-weight: bold;
+      color: var(--primary-color);
+      font-size: 1.125rem;
+    }
+    .question-controls {
+      display: flex;
+      gap: 0.5rem;
+    }
+    .option-item {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.75rem;
+      margin-bottom: 0.5rem;
+      background-color: var(--bg-color);
+      border-radius: 6px;
+    }
+    .option-input {
+      flex: 1;
+    }
+    .correct-answer {
+      background-color: #d1fae5;
+      border-color: var(--success-color);
+    }
+    .section-divider {
+      margin: 2rem 0;
+      border-top: 2px solid var(--border-color);
+    }
+    .settings-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 1rem;
+    }
+    .add-question-btn {
+      width: 100%;
+      padding: 1rem;
+      background-color: var(--bg-color);
+      border: 2px dashed var(--border-color);
+      border-radius: 8px;
+      cursor: pointer;
+      text-align: center;
+      color: var(--text-light);
+      transition: all 0.2s;
+    }
+    .add-question-btn:hover {
+      background-color: #e2e8f0;
+      border-color: var(--primary-color);
+      color: var(--primary-color);
+    }
+    .type-selector {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+    }
+    .type-btn {
+      padding: 0.75rem;
+      border: 2px solid var(--border-color);
+      background: white;
+      border-radius: 6px;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.2s;
+    }
+    .type-btn:hover {
+      border-color: var(--primary-color);
+    }
+    .type-btn.selected {
+      border-color: var(--primary-color);
+      background-color: #dbeafe;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <nav>
+      <a href="admin-dashboard.html" class="logo">Quiz Platform</a>
+      <ul class="nav-links">
+        <li><a href="admin-dashboard.html">← Back to Dashboard</a></li>
+        <li><span id="user-name"></span></li>
+      </ul>
+    </nav>
+  </header>
+
+  <div class="container builder-container">
+    <h1 style="margin-bottom: 2rem;">Quiz Builder</h1>
+
+    <div id="loading" class="loading" style="display: none;">
+      <div class="spinner"></div>
+      <p>Saving quiz...</p>
+    </div>
+
+    <div id="alert-container"></div>
+
+    <form id="quiz-builder-form">
+      <!-- Quiz Basic Info -->
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Quiz Information</h2>
+        </div>
+        
+        <div class="form-group">
+          <label for="quiz-title" class="form-label">Quiz Title *</label>
+          <input type="text" id="quiz-title" class="form-input" required placeholder="e.g., Math Quiz 1">
+        </div>
+
+        <div class="form-group">
+          <label for="quiz-description" class="form-label">Description</label>
+          <textarea id="quiz-description" class="form-input" rows="3" placeholder="Quiz description or instructions"></textarea>
+        </div>
+      </div>
+
+      <!-- Questions Section -->
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Questions</h2>
+          <p style="color: var(--text-light); font-size: 0.875rem; margin-top: 0.5rem;">Add questions to your quiz. You can add multiple questions and reorder them.</p>
+        </div>
+
+        <div id="questions-container">
+          <!-- Questions will be dynamically added here -->
+        </div>
+
+        <button type="button" class="add-question-btn" onclick="addQuestion()">
+          + Add Question
+        </button>
+      </div>
+
+      <!-- Quiz Settings -->
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Quiz Settings</h2>
+        </div>
+
+        <div class="settings-grid">
+          <div class="form-group">
+            <label for="time-limit" class="form-label">Time Limit (minutes)</label>
+            <input type="number" id="time-limit" class="form-input" min="0" placeholder="0 = no limit">
+            <small style="color: var(--text-light);">Leave empty or 0 for no time limit</small>
+          </div>
+
+          <div class="form-group">
+            <label for="start-date" class="form-label">Start Date (optional)</label>
+            <input type="datetime-local" id="start-date" class="form-input">
+          </div>
+
+          <div class="form-group">
+            <label for="end-date" class="form-label">End Date (optional)</label>
+            <input type="datetime-local" id="end-date" class="form-input">
+          </div>
+        </div>
+
+        <div class="section-divider"></div>
+
+        <div class="settings-grid">
+          <div class="form-group">
+            <label style="display: flex; align-items: center; gap: 0.5rem;">
+              <input type="checkbox" id="allow-retakes" style="width: auto;">
+              <span>Allow Retakes</span>
+            </label>
+          </div>
+
+          <div class="form-group">
+            <label style="display: flex; align-items: center; gap: 0.5rem;">
+              <input type="checkbox" id="show-results" checked style="width: auto;">
+              <span>Show Results Immediately</span>
+            </label>
+          </div>
+
+          <div class="form-group">
+            <label style="display: flex; align-items: center; gap: 0.5rem;">
+              <input type="checkbox" id="shuffle-questions" style="width: auto;">
+              <span>Shuffle Questions</span>
+            </label>
+          </div>
+
+          <div class="form-group">
+            <label style="display: flex; align-items: center; gap: 0.5rem;">
+              <input type="checkbox" id="shuffle-options" style="width: auto;">
+              <span>Shuffle Options</span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- Save Button -->
+      <div style="display: flex; gap: 1rem; margin-top: 2rem; margin-bottom: 2rem;">
+        <button type="submit" class="btn btn-primary" style="flex: 1; padding: 1rem; font-size: 1.125rem;">
+          💾 Save Quiz
+        </button>
+        <button type="button" class="btn btn-secondary" onclick="window.location.href='admin-dashboard.html'" style="padding: 1rem;">
+          Cancel
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <script src="config.js"></script>
+  <script>
+    let currentUser = null;
+    let questionCounter = 0;
+    let questions = [];
+
+    // Check authentication
+    window.addEventListener('DOMContentLoaded', async () => {
+      try {
+        currentUser = await checkAuth('admin');
+        if (!currentUser) {
+          return;
+        }
+        document.getElementById('user-name').textContent = currentUser.name;
+      } catch (error) {
+        console.error('Auth error:', error);
+        redirectToLogin();
+      }
+    });
+
+    // Add a new question
+    function addQuestion() {
+      questionCounter++;
+      const questionIndex = questions.length;
+      
+      questions.push({
+        type: 'single',
+        text: '',
+        options: [
+          { id: 'A', text: '' },
+          { id: 'B', text: '' }
+        ],
+        answer: null,
+        marks: 1,
+        negativeMarks: 0,
+        numericTolerance: 0,
+        explanation: ''
+      });
+
+      renderQuestions();
+      // Scroll to the new question
+      setTimeout(() => {
+        const questionCard = document.querySelector(`[data-question-index="${questionIndex}"]`);
+        if (questionCard) {
+          questionCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          // Focus on question text input
+          const textInput = questionCard.querySelector('.question-text-input');
+          if (textInput) textInput.focus();
+        }
+      }, 100);
+    }
+
+    // Remove a question
+    function removeQuestion(index) {
+      if (confirm('Are you sure you want to remove this question?')) {
+        questions.splice(index, 1);
+        renderQuestions();
+      }
+    }
+
+    // Move question up
+    function moveQuestionUp(index) {
+      if (index === 0) return;
+      [questions[index], questions[index - 1]] = [questions[index - 1], questions[index]];
+      renderQuestions();
+    }
+
+    // Move question down
+    function moveQuestionDown(index) {
+      if (index === questions.length - 1) return;
+      [questions[index], questions[index + 1]] = [questions[index + 1], questions[index]];
+      renderQuestions();
+    }
+
+    // Change question type
+    function changeQuestionType(index, newType) {
+      questions[index].type = newType;
+      // Reset answer when changing type
+      if (newType === 'single') {
+        questions[index].answer = null;
+        if (!questions[index].options || questions[index].options.length === 0) {
+          questions[index].options = [
+            { id: 'A', text: '' },
+            { id: 'B', text: '' }
+          ];
+        }
+      } else if (newType === 'multi') {
+        questions[index].answer = [];
+        if (!questions[index].options || questions[index].options.length === 0) {
+          questions[index].options = [
+            { id: 'A', text: '' },
+            { id: 'B', text: '' }
+          ];
+        }
+      } else if (newType === 'numeric') {
+        questions[index].answer = '';
+        questions[index].options = [];
+      } else if (newType === 'short') {
+        questions[index].answer = '';
+        questions[index].options = [];
+      }
+      renderQuestions();
+    }
+
+    // Add option to question
+    function addOption(questionIndex) {
+      const question = questions[questionIndex];
+      if (!question.options) question.options = [];
+      const optionIds = question.options.map(opt => opt.id);
+      let nextId = 'A';
+      for (let i = 0; i < 26; i++) {
+        const id = String.fromCharCode(65 + i);
+        if (!optionIds.includes(id)) {
+          nextId = id;
+          break;
+        }
+      }
+      question.options.push({ id: nextId, text: '' });
+      renderQuestions();
+    }
+
+    // Remove option from question
+    function removeOption(questionIndex, optionIndex) {
+      const question = questions[questionIndex];
+      if (question.options.length <= 2) {
+        alert('At least 2 options are required for MCQ questions');
+        return;
+      }
+      const removedOption = question.options[optionIndex];
+      question.options.splice(optionIndex, 1);
+      
+      // Update answer if it referenced the removed option
+      if (question.type === 'single' && question.answer === removedOption.id) {
+        question.answer = null;
+      } else if (question.type === 'multi' && Array.isArray(question.answer)) {
+        question.answer = question.answer.filter(ans => ans !== removedOption.id);
+      }
+      
+      renderQuestions();
+    }
+
+    // Set correct answer
+    function setCorrectAnswer(questionIndex, answer) {
+      const question = questions[questionIndex];
+      if (question.type === 'single') {
+        question.answer = answer;
+      } else if (question.type === 'multi') {
+        if (!Array.isArray(question.answer)) question.answer = [];
+        const index = question.answer.indexOf(answer);
+        if (index > -1) {
+          question.answer.splice(index, 1);
+        } else {
+          question.answer.push(answer);
+        }
+      }
+      renderQuestions();
+    }
+
+    // Render all questions
+    function renderQuestions() {
+      const container = document.getElementById('questions-container');
+      
+      if (questions.length === 0) {
+        container.innerHTML = '<p style="text-align: center; color: var(--text-light); padding: 2rem;">No questions yet. Click "Add Question" to get started.</p>';
+        return;
+      }
+
+      container.innerHTML = questions.map((question, index) => {
+        const questionTypes = [
+          { value: 'single', label: 'Single Choice' },
+          { value: 'multi', label: 'Multiple Choice' },
+          { value: 'numeric', label: 'Numeric' },
+          { value: 'short', label: 'Short Answer' }
+        ];
+
+        let questionBody = '';
+
+        // Options for single/multi choice
+        if (question.type === 'single' || question.type === 'multi') {
+          questionBody = `
+            <div class="form-group">
+              <label class="form-label">Options *</label>
+              ${question.options.map((option, optIndex) => `
+                <div class="option-item ${(question.type === 'single' && question.answer === option.id) || (question.type === 'multi' && Array.isArray(question.answer) && question.answer.includes(option.id)) ? 'correct-answer' : ''}">
+                  <input 
+                    type="${question.type === 'single' ? 'radio' : 'checkbox'}" 
+                    name="correct-${index}" 
+                    value="${option.id}"
+                    ${(question.type === 'single' && question.answer === option.id) || (question.type === 'multi' && Array.isArray(question.answer) && question.answer.includes(option.id)) ? 'checked' : ''}
+                    onchange="setCorrectAnswer(${index}, '${option.id}')"
+                    style="width: auto;"
+                  >
+                  <input 
+                    type="text" 
+                    class="form-input option-input" 
+                    placeholder="Option ${option.id}"
+                    value="${escapeHtml(option.text)}"
+                    oninput="questions[${index}].options[${optIndex}].text = this.value"
+                    required
+                  >
+                  <button type="button" class="btn btn-small btn-danger" onclick="removeOption(${index}, ${optIndex})" ${question.options.length <= 2 ? 'disabled' : ''}>Remove</button>
+                </div>
+              `).join('')}
+              <button type="button" class="btn btn-small btn-secondary" onclick="addOption(${index})" style="margin-top: 0.5rem;">+ Add Option</button>
+            </div>
+          `;
+        } 
+        // Numeric answer
+        else if (question.type === 'numeric') {
+          questionBody = `
+            <div class="form-group">
+              <label class="form-label">Correct Answer (Number) *</label>
+              <input 
+                type="number" 
+                class="form-input" 
+                step="any"
+                value="${question.answer || ''}"
+                oninput="questions[${index}].answer = parseFloat(this.value) || null"
+                required
+              >
+            </div>
+            <div class="form-group">
+              <label class="form-label">Tolerance</label>
+              <input 
+                type="number" 
+                class="form-input" 
+                step="any"
+                min="0"
+                value="${question.numericTolerance || 0}"
+                oninput="questions[${index}].numericTolerance = parseFloat(this.value) || 0"
+              >
+              <small style="color: var(--text-light);">Accept answers within this range of the correct answer</small>
+            </div>
+          `;
+        }
+        // Short answer
+        else if (question.type === 'short') {
+          questionBody = `
+            <div class="form-group">
+              <label class="form-label">Reference Answer (for manual grading)</label>
+              <textarea 
+                class="form-input" 
+                rows="3"
+                placeholder="Reference answer for manual grading..."
+                oninput="questions[${index}].answer = this.value"
+              >${escapeHtml(question.answer || '')}</textarea>
+              <small style="color: var(--text-light);">This is for reference only. Answers will require manual grading.</small>
+            </div>
+          `;
+        }
+
+        return `
+          <div class="question-card" data-question-index="${index}">
+            <div class="question-header">
+              <span class="question-number">Question ${index + 1}</span>
+              <div class="question-controls">
+                <button type="button" class="btn btn-small btn-secondary" onclick="moveQuestionUp(${index})" ${index === 0 ? 'disabled' : ''}>↑</button>
+                <button type="button" class="btn btn-small btn-secondary" onclick="moveQuestionDown(${index})" ${index === questions.length - 1 ? 'disabled' : ''}>↓</button>
+                <button type="button" class="btn btn-small btn-danger" onclick="removeQuestion(${index})">Delete</button>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">Question Type</label>
+              <div class="type-selector">
+                ${questionTypes.map(type => `
+                  <button 
+                    type="button" 
+                    class="type-btn ${question.type === type.value ? 'selected' : ''}"
+                    onclick="changeQuestionType(${index}, '${type.value}')"
+                  >
+                    ${type.label}
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">Question Text *</label>
+              <textarea 
+                class="form-input question-text-input" 
+                rows="2"
+                placeholder="Enter your question here..."
+                oninput="questions[${index}].text = this.value"
+                required
+              >${escapeHtml(question.text)}</textarea>
+            </div>
+
+            ${questionBody}
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1rem;">
+              <div class="form-group">
+                <label class="form-label">Marks *</label>
+                <input 
+                  type="number" 
+                  class="form-input" 
+                  min="0"
+                  step="0.5"
+                  value="${question.marks || 1}"
+                  oninput="questions[${index}].marks = parseFloat(this.value) || 0"
+                  required
+                >
+              </div>
+              ${(question.type === 'single' || question.type === 'multi') ? `
+                <div class="form-group">
+                  <label class="form-label">Negative Marks</label>
+                  <input 
+                    type="number" 
+                    class="form-input" 
+                    min="0"
+                    step="0.5"
+                    value="${question.negativeMarks || 0}"
+                    oninput="questions[${index}].negativeMarks = parseFloat(this.value) || 0"
+                  >
+                </div>
+              ` : ''}
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">Explanation (shown after grading)</label>
+              <textarea 
+                class="form-input" 
+                rows="2"
+                placeholder="Explanation shown to students after they answer..."
+                oninput="questions[${index}].explanation = this.value"
+              >${escapeHtml(question.explanation || '')}</textarea>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Handle form submission
+    document.getElementById('quiz-builder-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+
+      const alertContainer = document.getElementById('alert-container');
+      alertContainer.innerHTML = '';
+
+      // Validate
+      const title = document.getElementById('quiz-title').value.trim();
+      if (!title) {
+        alertContainer.innerHTML = '<div class="alert alert-error">Quiz title is required</div>';
+        return;
+      }
+
+      if (questions.length === 0) {
+        alertContainer.innerHTML = '<div class="alert alert-error">Please add at least one question</div>';
+        return;
+      }
+
+      // Validate each question
+      for (let i = 0; i < questions.length; i++) {
+        const q = questions[i];
+        if (!q.text.trim()) {
+          alertContainer.innerHTML = `<div class="alert alert-error">Question ${i + 1}: Question text is required</div>`;
+          return;
+        }
+        if (q.type === 'single' || q.type === 'multi') {
+          if (!q.options || q.options.length < 2) {
+            alertContainer.innerHTML = `<div class="alert alert-error">Question ${i + 1}: At least 2 options are required</div>`;
+            return;
+          }
+          for (let opt of q.options) {
+            if (!opt.text.trim()) {
+              alertContainer.innerHTML = `<div class="alert alert-error">Question ${i + 1}: All options must have text</div>`;
+              return;
+            }
+          }
+          if (q.type === 'single' && !q.answer) {
+            alertContainer.innerHTML = `<div class="alert alert-error">Question ${i + 1}: Please select a correct answer</div>`;
+            return;
+          }
+          if (q.type === 'multi' && (!Array.isArray(q.answer) || q.answer.length === 0)) {
+            alertContainer.innerHTML = `<div class="alert alert-error">Question ${i + 1}: Please select at least one correct answer</div>`;
+            return;
+          }
+        } else if (q.type === 'numeric') {
+          if (q.answer === null || q.answer === '') {
+            alertContainer.innerHTML = `<div class="alert alert-error">Question ${i + 1}: Correct numeric answer is required</div>`;
+            return;
+          }
+        } else if (q.type === 'short') {
+          // Short answers don't need validation for answer field
+        }
+      }
+
+      // Build quiz data
+      const timeLimit = parseInt(document.getElementById('time-limit').value) || null;
+      const startDate = document.getElementById('start-date').value || null;
+      const endDate = document.getElementById('end-date').value || null;
+
+      const quizData = {
+        title: title,
+        description: document.getElementById('quiz-description').value.trim(),
+        questions: questions.map(q => {
+          const questionData = {
+            type: q.type,
+            text: q.text.trim(),
+            marks: parseFloat(q.marks) || 1,
+            explanation: q.explanation.trim()
+          };
+
+          if (q.type === 'single' || q.type === 'multi') {
+            questionData.options = q.options.filter(opt => opt.text.trim()).map(opt => ({
+              id: opt.id,
+              text: opt.text.trim()
+            }));
+            questionData.answer = q.type === 'single' ? q.answer : q.answer;
+            if (q.negativeMarks > 0) {
+              questionData.negativeMarks = parseFloat(q.negativeMarks);
+            }
+          } else if (q.type === 'numeric') {
+            questionData.answer = parseFloat(q.answer);
+            if (q.numericTolerance > 0) {
+              questionData.numericTolerance = parseFloat(q.numericTolerance);
+            }
+          } else if (q.type === 'short') {
+            questionData.answer = q.answer.trim() || 'Reference answer for manual grading';
+          }
+
+          return questionData;
+        }),
+        schedule: {
+          timeLimit: timeLimit ? timeLimit * 60 : null, // Convert minutes to seconds
+          startDate: startDate ? new Date(startDate).toISOString() : null,
+          endDate: endDate ? new Date(endDate).toISOString() : null
+        },
+        settings: {
+          allowRetakes: document.getElementById('allow-retakes').checked,
+          showResultsImmediately: document.getElementById('show-results').checked,
+          shuffleQuestions: document.getElementById('shuffle-questions').checked,
+          shuffleOptions: document.getElementById('shuffle-options').checked
+        }
+      };
+
+      // Show loading
+      document.getElementById('loading').style.display = 'block';
+      const submitBtn = e.target.querySelector('button[type="submit"]');
+      submitBtn.disabled = true;
+
+      try {
+        const response = await apiRequest('/api/v1/quizzes', {
+          method: 'POST',
+          body: JSON.stringify(quizData)
+        });
+
+        const data = await response.json();
+
+        if (response.ok) {
+          alertContainer.innerHTML = '<div class="alert alert-success">✅ Quiz created successfully! Redirecting to dashboard...</div>';
+          setTimeout(() => {
+            window.location.href = 'admin-dashboard.html';
+          }, 1500);
+        } else {
+          alertContainer.innerHTML = `<div class="alert alert-error">❌ Error: ${data.error || 'Failed to create quiz'}</div>`;
+          document.getElementById('loading').style.display = 'none';
+          submitBtn.disabled = false;
+        }
+      } catch (error) {
+        console.error('Error:', error);
+        alertContainer.innerHTML = '<div class="alert alert-error">❌ Network error. Please check console and try again.</div>';
+        document.getElementById('loading').style.display = 'none';
+        submitBtn.disabled = false;
+      }
+    });
+
+    // Helper: Escape HTML
+    function escapeHtml(text) {
+      if (text === null || text === undefined) return '';
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    // Initialize with one empty question
+    addQuestion();
+  </script>
+</body>
+</html>
+

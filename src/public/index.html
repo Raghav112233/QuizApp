@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>University Quiz Platform</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <nav>
+      <a href="/" class="logo">Quiz Platform</a>
+      <ul class="nav-links">
+        <li><a href="login.html">Login</a></li>
+        <li><a href="register.html">Register</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <div class="container">
+    <div class="card" style="text-align: center; padding: 4rem 2rem;">
+      <h1 style="font-size: 2.5rem; margin-bottom: 1rem; color: var(--primary-color);">
+        Welcome to University Quiz Platform
+      </h1>
+      <p style="font-size: 1.25rem; color: var(--text-light); margin-bottom: 2rem;">
+        Test your knowledge, track your progress, and excel in your studies
+      </p>
+      <div style="display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap;">
+        <a href="register.html" class="btn btn-primary" style="font-size: 1.125rem; padding: 1rem 2rem;">
+          Get Started
+        </a>
+        <a href="login.html" class="btn btn-secondary" style="font-size: 1.125rem; padding: 1rem 2rem;">
+          Login
+        </a>
+      </div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 2rem; margin-top: 3rem;">
+      <div class="card">
+        <h2 style="margin-bottom: 1rem;">For Students</h2>
+        <ul style="list-style: none; line-height: 2;">
+          <li>✓ Take timed quizzes</li>
+          <li>✓ View your history</li>
+          <li>✓ See detailed reports</li>
+          <li>✓ Track your progress</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h2 style="margin-bottom: 1rem;">For Instructors</h2>
+        <ul style="list-style: none; line-height: 2;">
+          <li>✓ Create quizzes</li>
+          <li>✓ Schedule availability</li>
+          <li>✓ View analytics</li>
+          <li>✓ Export results</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <script src="config.js"></script>
+</body>
+</html>
+

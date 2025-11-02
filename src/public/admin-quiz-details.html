@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Quiz Details - Admin</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <nav>
+      <a href="admin-dashboard.html" class="logo">Quiz Platform</a>
+      <ul class="nav-links">
+        <li><a href="admin-dashboard.html">Dashboard</a></li>
+        <li><span id="user-name"></span></li>
+      </ul>
+    </nav>
+  </header>
+
+  <div class="container">
+    <div style="margin-bottom: 1.5rem;">
+      <a href="admin-dashboard.html" class="btn btn-secondary">← Back to Dashboard</a>
+    </div>
+
+    <div id="loading" class="loading">
+      <div class="spinner"></div>
+      <p>Loading quiz details...</p>
+    </div>
+
+    <div id="quiz-details" style="display: none;">
+      <!-- Quiz Info -->
+      <div class="card">
+        <div class="card-header">
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <h2 class="card-title" id="quiz-title"></h2>
+            <div>
+              <button id="export-csv-btn" class="btn btn-secondary btn-small">Export CSV</button>
+              <button id="view-stats-btn" class="btn btn-primary btn-small">View Statistics</button>
+            </div>
+          </div>
+        </div>
+        <div>
+          <p id="quiz-description" style="margin-bottom: 1rem;"></p>
+          <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
+            <div><strong>Status:</strong> <span id="quiz-status"></span></div>
+            <div><strong>Questions:</strong> <span id="question-count"></span></div>
+            <div><strong>Created:</strong> <span id="quiz-created"></span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Statistics -->
+      <div id="stats-container" class="card" style="display: none;">
+        <div class="card-header">
+          <h2 class="card-title">Quiz Statistics</h2>
+        </div>
+        <div id="stats-content"></div>
+      </div>
+
+      <!-- Questions -->
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Questions</h2>
+        </div>
+        <div id="questions-container"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="config.js"></script>
+  <script>
+    let currentUser = null;
+    let quiz = null;
+
+    // Get quiz ID from URL
+    const urlParams = new URLSearchParams(window.location.search);
+    const quizId = urlParams.get('quizId');
+
+    // Check authentication and load quiz
+    window.addEventListener('DOMContentLoaded', async () => {
+      try {
+        currentUser = await checkAuth('admin');
+        if (!currentUser) {
+          return;
+        }
+
+        document.getElementById('user-name').textContent = currentUser.name;
+
+        if (!quizId) {
+          alert('Quiz ID required');
+          window.location.href = 'admin-dashboard.html';
+          return;
+        }
+
+        await loadQuizDetails();
+      } catch (error) {
+        console.error('Quiz details error:', error);
+        redirectToLogin();
+      }
+    });
+
+    // Load quiz details
+    async function loadQuizDetails() {
+      try {
+        const response = await apiRequest(`/api/v1/quizzes/${quizId}`);
+        
+        if (!response.ok) {
+          const data = await response.json();
+          alert(data.error || 'Failed to load quiz');
+          window.location.href = 'admin-dashboard.html';
+          return;
+        }
+
+        const data = await response.json();
+        quiz = data.quiz;
+
+        displayQuizDetails();
+      } catch (error) {
+        console.error('Load quiz error:', error);
+        alert('Failed to load quiz');
+        window.location.href = 'admin-dashboard.html';
+      }
+    }
+
+    // Display quiz details
+    function displayQuizDetails() {
+      document.getElementById('loading').style.display = 'none';
+      document.getElementById('quiz-details').style.display = 'block';
+
+      document.getElementById('quiz-title').textContent = quiz.title;
+      document.getElementById('quiz-description').textContent = quiz.description || 'No description';
+      document.getElementById('quiz-status').textContent = quiz.status;
+      document.getElementById('question-count').textContent = (quiz.questions || []).length;
+      document.getElementById('quiz-created').textContent = new Date(quiz.createdAt).toLocaleString();
+
+      // Display questions
+      const container = document.getElementById('questions-container');
+      if (!quiz.questions || quiz.questions.length === 0) {
+        container.innerHTML = '<p style="color: var(--text-light);">No questions added yet.</p>';
+        return;
+      }
+
+      container.innerHTML = quiz.questions.map((q, index) => {
+        let optionsHtml = '';
+        if (q.type === 'single' || q.type === 'multi') {
+          optionsHtml = '<ul style="list-style: none; margin-top: 0.5rem;">';
+          q.options.forEach(opt => {
+            const isCorrect = q.type === 'single' 
+              ? opt.id === q.answer 
+              : Array.isArray(q.answer) && q.answer.includes(opt.id);
+            optionsHtml += `<li style="padding: 0.5rem; ${isCorrect ? 'background-color: #d1fae5;' : ''}">${escapeHtml(opt.text)} ${isCorrect ? '✓' : ''}</li>`;
+          });
+          optionsHtml += '</ul>';
+        }
+
+        return `
+          <div style="padding: 1rem; margin-bottom: 1rem; border: 1px solid var(--border-color); border-radius: 6px;">
+            <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
+              <strong>Question ${index + 1} (${q.type})</strong>
+              <span>${q.marks} points</span>
+            </div>
+            <p>${escapeHtml(q.text)}</p>
+            ${optionsHtml}
+            ${q.explanation ? `<div style="margin-top: 0.5rem; padding-top: 0.5rem; border-top: 1px solid var(--border-color);"><strong>Explanation:</strong> ${escapeHtml(q.explanation)}</div>` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    // View statistics
+    document.getElementById('view-stats-btn').addEventListener('click', async () => {
+      try {
+        const response = await apiRequest(`/api/v1/admin/quizzes/${quizId}/stats`);
+        
+        if (!response.ok) {
+          const data = await response.json();
+          alert(data.error || 'Failed to load statistics');
+          return;
+        }
+
+        const data = await response.json();
+        const stats = data.statistics;
+
+        const statsContent = document.getElementById('stats-content');
+        statsContent.innerHTML = `
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 2rem;">
+            <div style="text-align: center; padding: 1rem; background-color: var(--bg-color); border-radius: 6px;">
+              <div style="font-size: 2rem; font-weight: bold; color: var(--primary-color);">${stats.totalAttempts}</div>
+              <div style="color: var(--text-light);">Total Attempts</div>
+            </div>
+            <div style="text-align: center; padding: 1rem; background-color: var(--bg-color); border-radius: 6px;">
+              <div style="font-size: 2rem; font-weight: bold; color: var(--success-color);">${stats.averagePercentage}%</div>
+              <div style="color: var(--text-light);">Average Score</div>
+            </div>
+            <div style="text-align: center; padding: 1rem; background-color: var(--bg-color); border-radius: 6px;">
+              <div style="font-size: 2rem; font-weight: bold; color: var(--warning-color);">${stats.averageScore}</div>
+              <div style="color: var(--text-light);">Avg Points</div>
+            </div>
+          </div>
+
+          <h3 style="margin-bottom: 1rem;">Score Distribution</h3>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; margin-bottom: 2rem;">
+            <div style="padding: 1rem; background-color: var(--bg-color); border-radius: 6px;">
+              <div style="font-size: 1.5rem; font-weight: bold;">${stats.scoreDistribution.excellent}</div>
+              <div style="color: var(--text-light);">Excellent (≥90%)</div>
+            </div>
+            <div style="padding: 1rem; background-color: var(--bg-color); border-radius: 6px;">
+              <div style="font-size: 1.5rem; font-weight: bold;">${stats.scoreDistribution.good}</div>
+              <div style="color: var(--text-light);">Good (70-89%)</div>
+            </div>
+            <div style="padding: 1rem; background-color: var(--bg-color); border-radius: 6px;">
+              <div style="font-size: 1.5rem; font-weight: bold;">${stats.scoreDistribution.average}</div>
+              <div style="color: var(--text-light);">Average (50-69%)</div>
+            </div>
+            <div style="padding: 1rem; background-color: var(--bg-color); border-radius: 6px;">
+              <div style="font-size: 1.5rem; font-weight: bold;">${stats.scoreDistribution.poor}</div>
+              <div style="color: var(--text-light);">Poor (<50%)</div>
+            </div>
+          </div>
+
+          ${stats.recentAttempts && stats.recentAttempts.length > 0 ? `
+            <h3 style="margin-bottom: 1rem;">Recent Attempts</h3>
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>Student</th>
+                  <th>Score</th>
+                  <th>Percentage</th>
+                  <th>Submitted</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${stats.recentAttempts.map(attempt => `
+                  <tr>
+                    <td>${escapeHtml(attempt.userName)}</td>
+                    <td>${attempt.score} / ${stats.maxScore}</td>
+                    <td>${attempt.percentage}%</td>
+                    <td>${new Date(attempt.submittedAt).toLocaleString()}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          ` : ''}
+        `;
+
+        document.getElementById('stats-container').style.display = 'block';
+      } catch (error) {
+        console.error('Load stats error:', error);
+        alert('Failed to load statistics');
+      }
+    });
+
+    // Export CSV
+    document.getElementById('export-csv-btn').addEventListener('click', async () => {
+      try {
+        const response = await apiRequest(`/api/v1/admin/exports/quizzes/${quizId}/csv`);
+
+        if (!response.ok) {
+          const data = await response.json();
+          alert(data.error || 'Failed to export CSV');
+          return;
+        }
+
+        // Download CSV
+        const blob = await response.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `quiz-${quizId}-export-${Date.now()}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        window.URL.revokeObjectURL(url);
+      } catch (error) {
+        console.error('Export error:', error);
+        alert('Failed to export CSV');
+      }
+    });
+
+    // Helper: Escape HTML
+    function escapeHtml(text) {
+      if (text === null || text === undefined) return '';
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+  </script>
+</body>
+</html>
+

@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login - Quiz Platform</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <nav>
+      <a href="/" class="logo">Quiz Platform</a>
+      <ul class="nav-links">
+        <li><a href="/">Home</a></li>
+        <li><a href="register.html">Register</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <div class="container" style="max-width: 500px;">
+    <div class="card">
+      <div class="card-header">
+        <h1 class="card-title">Login</h1>
+      </div>
+
+      <div id="alert-container"></div>
+
+      <form id="login-form">
+        <div class="form-group">
+          <label for="email" class="form-label">Email</label>
+          <input 
+            type="email" 
+            id="email" 
+            class="form-input" 
+            required
+            aria-label="Email address"
+            autocomplete="email"
+          >
+        </div>
+
+        <div class="form-group">
+          <label for="password" class="form-label">Password</label>
+          <input 
+            type="password" 
+            id="password" 
+            class="form-input" 
+            required
+            aria-label="Password"
+            autocomplete="current-password"
+          >
+        </div>
+
+        <button type="submit" class="btn btn-primary" style="width: 100%;">
+          Login
+        </button>
+      </form>
+
+      <p style="text-align: center; margin-top: 1.5rem; color: var(--text-light);">
+        Don't have an account? <a href="register.html">Register here</a>
+      </p>
+    </div>
+  </div>
+
+  <script src="config.js"></script>
+  <script>
+    // Check if already logged in
+    window.addEventListener('DOMContentLoaded', async () => {
+      const token = getAccessToken();
+      if (token) {
+        // Try to verify token
+        try {
+          const user = await checkAuth();
+          if (user) {
+            // Already logged in, redirect based on role
+            if (user.role === 'admin') {
+              window.location.href = 'admin-dashboard.html';
+            } else {
+              window.location.href = 'student-dashboard.html';
+            }
+          }
+        } catch (error) {
+          clearAccessToken();
+        }
+      }
+    });
+
+    // Handle login form submission
+    document.getElementById('login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+
+      const email = document.getElementById('email').value;
+      const password = document.getElementById('password').value;
+      const submitBtn = e.target.querySelector('button[type="submit"]');
+      const alertContainer = document.getElementById('alert-container');
+
+      // Clear previous alerts
+      alertContainer.innerHTML = '';
+
+      // Disable button
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Logging in...';
+
+      try {
+        const response = await fetch(`${API_BASE_URL}/api/v1/auth/login`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          credentials: 'include',
+          body: JSON.stringify({ email, password })
+        });
+
+        const data = await response.json();
+
+        if (response.ok) {
+          // Store access token
+          setAccessToken(data.accessToken);
+
+          // Show success message
+          alertContainer.innerHTML = '<div class="alert alert-success">Login successful! Redirecting...</div>';
+
+          // Redirect based on role
+          setTimeout(() => {
+            if (data.user.role === 'admin') {
+              window.location.href = 'admin-dashboard.html';
+            } else {
+              window.location.href = 'student-dashboard.html';
+            }
+          }, 1000);
+        } else {
+          // Show error
+          alertContainer.innerHTML = `<div class="alert alert-error">${data.error || 'Login failed'}</div>`;
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Login';
+        }
+      } catch (error) {
+        console.error('Login error:', error);
+        alertContainer.innerHTML = '<div class="alert alert-error">Network error. Please try again.</div>';
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Login';
+      }
+    });
+  </script>
+</body>
+</html>
+

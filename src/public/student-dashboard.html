@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Student Dashboard - Quiz Platform</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <nav>
+      <a href="/" class="logo">Quiz Platform</a>
+      <ul class="nav-links">
+        <li><a href="student-dashboard.html">Dashboard</a></li>
+        <li><a href="#" id="logout-link">Logout</a></li>
+        <li><span id="user-name"></span></li>
+      </ul>
+    </nav>
+  </header>
+
+  <div class="container">
+    <h1 style="margin-bottom: 2rem;">My Dashboard</h1>
+
+    <div id="loading" class="loading">
+      <div class="spinner"></div>
+      <p>Loading...</p>
+    </div>
+
+    <div id="content" style="display: none;">
+      <!-- Available Quizzes Section -->
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Available Quizzes</h2>
+        </div>
+        <div id="quizzes-container" class="quiz-list">
+          <!-- Quizzes will be loaded here -->
+        </div>
+      </div>
+
+      <!-- Recent Attempts Section -->
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Recent Attempts</h2>
+        </div>
+        <div id="attempts-container">
+          <p style="color: var(--text-light);">No attempts yet. Start taking quizzes above!</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="config.js"></script>
+  <script>
+    let currentUser = null;
+
+    // Check authentication and load dashboard
+    window.addEventListener('DOMContentLoaded', async () => {
+      try {
+        currentUser = await checkAuth('student');
+        if (!currentUser) {
+          return;
+        }
+
+        document.getElementById('user-name').textContent = currentUser.name;
+
+        // Load quizzes and attempts
+        await loadQuizzes();
+        await loadAttempts();
+
+        document.getElementById('loading').style.display = 'none';
+        document.getElementById('content').style.display = 'block';
+      } catch (error) {
+        console.error('Dashboard error:', error);
+        redirectToLogin();
+      }
+    });
+
+    // Load available quizzes
+    async function loadQuizzes() {
+      try {
+        const response = await apiRequest('/api/v1/quizzes');
+        const data = await response.json();
+
+        const container = document.getElementById('quizzes-container');
+        
+        if (data.quizzes.length === 0) {
+          container.innerHTML = '<p style="color: var(--text-light);">No quizzes available at the moment.</p>';
+          return;
+        }
+
+        container.innerHTML = data.quizzes
+          .filter(quiz => quiz.isAvailable)
+          .map(quiz => `
+            <div class="quiz-card">
+              <h3 class="quiz-title">${escapeHtml(quiz.title)}</h3>
+              <p class="quiz-description">${escapeHtml(quiz.description || 'No description')}</p>
+              <div class="quiz-meta">
+                <span>${quiz.questionCount || 0} questions</span>
+                <span>${new Date(quiz.createdAt).toLocaleDateString()}</span>
+              </div>
+              <a href="quiz-player.html?quizId=${quiz._id}" class="btn btn-primary btn-small" style="width: 100%;">
+                Start Quiz
+              </a>
+            </div>
+          `).join('');
+      } catch (error) {
+        console.error('Load quizzes error:', error);
+        document.getElementById('quizzes-container').innerHTML = 
+          '<div class="alert alert-error">Failed to load quizzes</div>';
+      }
+    }
+
+    // Load user attempts
+    async function loadAttempts() {
+      try {
+        const response = await apiRequest(`/api/v1/attempts/users/${currentUser.id}/attempts`);
+        const data = await response.json();
+
+        const container = document.getElementById('attempts-container');
+        
+        if (!data.attempts || data.attempts.length === 0) {
+          return; // Already shows default message
+        }
+
+        // Show recent 5 attempts
+        const recentAttempts = data.attempts.slice(0, 5);
+
+        container.innerHTML = `
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Quiz</th>
+                <th>Score</th>
+                <th>Date</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${recentAttempts.map(attempt => `
+                <tr>
+                  <td>${escapeHtml(attempt.quizId?.title || 'Unknown Quiz')}</td>
+                  <td>${attempt.finishedAt ? 
+                    `${attempt.totalScore || 0} / ${attempt.maxScore || 0}` : 
+                    'In Progress'
+                  }</td>
+                  <td>${new Date(attempt.createdAt).toLocaleDateString()}</td>
+                  <td>${attempt.finishedAt ? 'Completed' : 'In Progress'}</td>
+                  <td>
+                    <a href="quiz-results.html?attemptId=${attempt._id}" class="btn btn-small btn-secondary">
+                      View
+                    </a>
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        `;
+      } catch (error) {
+        console.error('Load attempts error:', error);
+      }
+    }
+
+    // Logout
+    document.getElementById('logout-link').addEventListener('click', async (e) => {
+      e.preventDefault();
+      
+      try {
+        await apiRequest('/api/v1/auth/logout', { method: 'POST' });
+        clearAccessToken();
+        window.location.href = 'login.html';
+      } catch (error) {
+        console.error('Logout error:', error);
+        clearAccessToken();
+        window.location.href = 'login.html';
+      }
+    });
+
+    // Helper: Escape HTML
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+  </script>
+</body>
+</html>
+
